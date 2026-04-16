@@ -1,0 +1,34 @@
+# ── Build stage ───────────────────────────────────────────────────────
+FROM ubuntu:24.04 AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        cmake gcc g++ make git \
+        libcurl4-openssl-dev libssl-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build build --target alb-agent -j$(nproc)
+
+# ── Runtime stage (minimal — no libcurl needed) ───────────────────────
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /src/build/alb-agent              /usr/local/bin/alb-agent
+COPY --from=builder /src/build/_deps/cjson-build/libcjson.so* /usr/lib/
+
+RUN ldconfig
+
+# Configured via env vars:
+#   ALB_INGESTION_URL   e.g. http://smart-alb:9090/metrics
+#   CONTAINER_ID        unique container ID
+#   CONTAINER_HOST      IP/hostname reachable by the ALB proxy
+#   CONTAINER_PORT      port the app listens on
+#   PUSH_INTERVAL_SEC   default 2
+
+ENTRYPOINT ["alb-agent"]

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vertex — Dashboard</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#060b12;--bg2:#0c1219;--bg3:#111a25;--bg4:#182231;
+  --fg:#d0d8e4;--fg2:#8494a7;--fg3:#4a5b6e;
+  --cyan:#38bdf8;--cyan2:#0ea5e9;--cyan-dim:rgba(56,189,248,.08);--cyan-glow:rgba(56,189,248,.15);
+  --green:#34d399;--red:#f87171;--yellow:#fbbf24;--orange:#fb923c;
+  --border:#152030;--border2:#1c2d40;
+  --radius:8px;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Outfit',system-ui,sans-serif;
+}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.5;min-height:100vh;overflow-x:hidden}
+
+/* ── Ambient glow ────────────────────────────────── */
+body::before{content:'';position:fixed;top:-200px;left:50%;transform:translateX(-50%);width:800px;height:600px;background:radial-gradient(ellipse,rgba(56,189,248,.04) 0%,transparent 70%);pointer-events:none;z-index:0}
+
+.shell{max-width:1320px;margin:0 auto;padding:20px 24px;position:relative;z-index:1}
+
+/* ── Header ──────────────────────────────────────── */
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 0 20px;border-bottom:1px solid var(--border);margin-bottom:28px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:36px;height:36px}
+.brand-text{display:flex;flex-direction:column}
+.brand-name{font-size:22px;font-weight:700;letter-spacing:-.5px;color:#fff}
+.brand-tag{font-size:11px;color:var(--fg3);letter-spacing:2px;text-transform:uppercase;margin-top:-2px}
+.header-right{display:flex;align-items:center;gap:16px}
+.status-pill{display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;font-size:12px;color:var(--fg2)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0}
+.dot.down{background:var(--red)}
+.dot.up{animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.ver{font-family:var(--mono);font-size:11px;color:var(--fg3)}
+
+/* ── Stats ───────────────────────────────────────── */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}
+.stat{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;position:relative;overflow:hidden}
+.stat::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--border2)}
+.stat.highlight::after{background:linear-gradient(90deg,var(--cyan),transparent)}
+.stat-label{font-size:11px;color:var(--fg3);letter-spacing:1px;text-transform:uppercase;font-weight:500;margin-bottom:6px}
+.stat-val{font-size:28px;font-weight:700;font-family:var(--mono);line-height:1}
+.stat-val.cyan{color:var(--cyan)}
+.stat-val.green{color:var(--green)}
+.stat-val.red{color:var(--red)}
+
+/* ── Cards ───────────────────────────────────────── */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.full{grid-column:1/-1}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.card-h{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border)}
+.card-h h2{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;color:var(--fg2)}
+.card-b{padding:18px}
+
+/* ── Tables ──────────────────────────────────────── */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 14px;color:var(--fg3);font-weight:500;font-size:10px;text-transform:uppercase;letter-spacing:.8px;border-bottom:1px solid var(--border)}
+td{padding:10px 14px;border-bottom:1px solid rgba(21,32,48,.7)}
+tr:hover td{background:rgba(17,26,37,.5)}
+tr:last-child td{border-bottom:none}
+
+/* ── Badges ──────────────────────────────────────── */
+.b{display:inline-block;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:600;font-family:var(--mono);letter-spacing:.3px}
+.b-active{background:rgba(52,211,153,.1);color:var(--green);border:1px solid rgba(52,211,153,.2)}
+.b-ramping{background:rgba(251,191,36,.1);color:var(--yellow);border:1px solid rgba(251,191,36,.2)}
+.b-draining{background:rgba(248,113,113,.1);color:var(--red);border:1px solid rgba(248,113,113,.2)}
+.b-pending{background:rgba(140,148,163,.08);color:var(--fg3);border:1px solid rgba(140,148,163,.15)}
+.b-svc{background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(56,189,248,.15)}
+
+/* ── Buttons ─────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border:1px solid var(--border2);border-radius:6px;background:var(--bg3);color:var(--fg);font-size:12px;font-family:var(--sans);font-weight:500;cursor:pointer;transition:all .15s}
+.btn:hover{background:var(--bg4);border-color:var(--fg3)}
+.btn-s{padding:5px 12px;font-size:11px}
+.btn-cy{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.25);color:var(--cyan)}
+.btn-cy:hover{background:rgba(56,189,248,.15)}
+.btn-red{border-color:rgba(248,113,113,.25);color:var(--red)}
+.btn-red:hover{background:rgba(248,113,113,.08)}
+
+/* ── Meters ──────────────────────────────────────── */
+.meter{height:4px;background:var(--bg);border-radius:2px;overflow:hidden;width:70px;display:inline-block;vertical-align:middle;margin-left:8px}
+.mf{height:100%;border-radius:2px;transition:width .6s ease}
+.mf.lo{background:var(--green)}.mf.mi{background:var(--yellow)}.mf.hi{background:var(--red)}
+
+/* ── Modal ───────────────────────────────────────── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100}
+.overlay.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:28px;width:92%;max-width:460px}
+.modal h3{font-size:17px;font-weight:600;margin-bottom:20px;color:#fff}
+.fr{margin-bottom:14px}
+.fr label{display:block;font-size:12px;color:var(--fg2);margin-bottom:5px;font-weight:500}
+.fr input,.fr select{width:100%;padding:9px 14px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--fg);font-size:13px;font-family:var(--mono);transition:border-color .15s}
+.fr input:focus{outline:none;border-color:var(--cyan)}
+.fr .chk{display:flex;align-items:center;gap:8px}
+.fr .chk input{width:auto;accent-color:var(--cyan)}
+.mactions{display:flex;gap:8px;justify-content:flex-end;margin-top:24px}
+
+/* ── Refresh ─────────────────────────────────────── */
+.ts{font-size:11px;color:var(--fg3);font-family:var(--mono)}
+
+/* ── Toast ───────────────────────────────────────── */
+#toast{position:fixed;bottom:24px;right:24px;padding:12px 22px;background:var(--bg3);border:1px solid var(--cyan2);border-radius:8px;color:var(--cyan);font-size:13px;font-weight:500;opacity:0;transform:translateY(10px);transition:all .25s;pointer-events:none;z-index:200}
+#toast.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header>
+  <div class="brand">
+    <img src="/ui/vertex-logo.png" alt="Vertex" style="width:40px;height:40px;object-fit:contain">
+    <div class="brand-text">
+      <div class="brand-name">Vertex</div>
+      <div class="brand-tag">See inside · Scale ahead</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="ts" id="rts"></span>
+    <div class="status-pill">
+      <span class="dot up" id="hdot"></span>
+      <span id="htxt">connecting</span>
+    </div>
+    <span class="ver" id="hver"></span>
+  </div>
+</header>
+
+<div class="stats" id="stats">
+  <div class="stat highlight"><div class="stat-label">Requests</div><div class="stat-val cyan" id="s-req">—</div></div>
+  <div class="stat"><div class="stat-label">Active Conn</div><div class="stat-val" id="s-conn">—</div></div>
+  <div class="stat"><div class="stat-label">Containers</div><div class="stat-val green" id="s-ctr">—</div></div>
+  <div class="stat"><div class="stat-label">2xx</div><div class="stat-val green" id="s-2xx">—</div></div>
+  <div class="stat"><div class="stat-label">5xx</div><div class="stat-val red" id="s-5xx">—</div></div>
+  <div class="stat"><div class="stat-label">Retries</div><div class="stat-val" id="s-retry">—</div></div>
+</div>
+
+<div class="grid">
+  <div class="card full">
+    <div class="card-h">
+      <h2>Routes</h2>
+      <button class="btn btn-cy btn-s" onclick="openAdd()">+ Add Route</button>
+    </div>
+    <div class="card-b" style="padding:0">
+      <table><thead><tr><th>Host</th><th>Path</th><th>Service</th><th>Sticky</th><th style="width:140px">Actions</th></tr></thead>
+      <tbody id="rt"><tr><td colspan="5" style="color:var(--fg3);padding:20px">Loading...</td></tr></tbody></table>
+    </div>
+  </div>
+
+  <div class="card full">
+    <div class="card-h">
+      <h2>Container Pool</h2>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-s" onclick="doScale('out')">▲ Scale Out</button>
+        <button class="btn btn-s" onclick="doScale('in')">▼ Scale In</button>
+      </div>
+    </div>
+    <div class="card-b" style="padding:0">
+      <table><thead><tr><th>ID</th><th>Service</th><th>Endpoint</th><th>CPU</th><th>Memory</th><th>Status</th><th style="width:80px"></th></tr></thead>
+      <tbody id="pt"><tr><td colspan="7" style="color:var(--fg3);padding:20px">Loading...</td></tr></tbody></table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>Scale Thresholds</h2></div>
+    <div class="card-b">
+      <div class="fr"><label>Scale-Out Threshold</label><input type="number" id="th-out" step="0.05" min="0" max="1" value="0.75"></div>
+      <div class="fr"><label>Scale-In Threshold</label><input type="number" id="th-in" step="0.05" min="0" max="1" value="0.30"></div>
+      <button class="btn btn-cy" onclick="setTh()">Apply</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>Cluster</h2></div>
+    <div class="card-b" id="cluster" style="font-family:var(--mono);font-size:13px;color:var(--fg2)">Loading...</div>
+  </div>
+</div>
+
+<div style="text-align:center;padding:24px 0 8px;font-size:11px;color:var(--fg3);letter-spacing:1px">
+  VERTEX BY <a href="https://quadratic-digital.com" style="color:var(--fg3);text-decoration:none" target="_blank">QUADRATIC DIGITAL</a>
+</div>
+
+</div>
+
+<div class="overlay" id="modal">
+  <div class="modal">
+    <h3 id="mtitle">Add Route</h3>
+    <div class="fr"><label>Host</label><input id="r-h" value="*" placeholder="* or api.example.com"></div>
+    <div class="fr"><label>Path Prefix</label><input id="r-p" value="/" placeholder="/api/v2"></div>
+    <div class="fr"><label>Service</label><input id="r-s" placeholder="my-service"></div>
+    <div class="fr"><div class="chk"><input type="checkbox" id="r-st"><label for="r-st">Sticky Sessions</label></div></div>
+    <div class="fr"><label>Cookie Name</label><input id="r-ck" value="_alb_sticky"></div>
+    <div class="fr"><label>Cookie TTL (sec)</label><input type="number" id="r-ttl" value="3600"></div>
+    <div class="mactions">
+      <button class="btn" onclick="closeM()">Cancel</button>
+      <button class="btn btn-cy" onclick="saveR()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const B=window.location.origin;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
+async function api(p,o){try{const r=await fetch(B+p,o);return await r.json()}catch(e){return null}}
+
+async function refreshHealth(){
+  const d=await api('/health');
+  const dot=document.getElementById('hdot'),tx=document.getElementById('htxt'),v=document.getElementById('hver');
+  if(d){dot.className='dot up';tx.textContent='healthy';v.textContent='v'+d.version;
+    document.getElementById('s-ctr').textContent=d.active_containers;
+    document.getElementById('cluster').innerHTML=
+      `<div style="margin-bottom:10px">Leader: <span style="color:${d.is_leader?'var(--green)':'var(--fg3)'}"> ${d.is_leader?'● YES':'○ NO'}</span></div>`+
+      `<div style="margin-bottom:10px">Containers: <span style="color:var(--cyan)">${d.active_containers}</span> active / ${d.total_containers} total</div>`+
+      `<div>Version: ${d.version}</div>`;
+  }else{dot.className='dot down';tx.textContent='unreachable'}
+}
+
+async function refreshMetrics(){
+  try{const r=await fetch(B+'/prometheus');const t=await r.text();
+    const g=n=>{const m=t.match(new RegExp('^'+n+'\\s+(\\S+)','m'));return m?m[1]:'0'};
+    document.getElementById('s-req').textContent=Number(g('alb_requests_total')).toLocaleString();
+    document.getElementById('s-conn').textContent=g('alb_active_connections');
+    document.getElementById('s-2xx').textContent=Number(g('alb_requests_by_status\\{status="2xx"\\}')).toLocaleString();
+    document.getElementById('s-5xx').textContent=Number(g('alb_requests_by_status\\{status="5xx"\\}')).toLocaleString();
+    document.getElementById('s-retry').textContent=g('alb_retries_total');
+  }catch(e){}}
+
+async function refreshRoutes(){
+  const routes=await api('/admin/routes');const b=document.getElementById('rt');
+  if(!routes||!routes.length){b.innerHTML='<tr><td colspan="5" style="color:var(--fg3);padding:20px">No routes</td></tr>';return}
+  b.innerHTML=routes.map(r=>`<tr>
+    <td style="font-family:var(--mono);font-size:12px">${esc(r.host)}</td>
+    <td style="font-family:var(--mono);font-size:12px">${esc(r.path_prefix)}</td>
+    <td><span class="b b-svc">${esc(r.service)}</span></td>
+    <td style="color:${r.sticky?'var(--cyan)':'var(--fg3)'}">${r.sticky?'● On':'—'}</td>
+    <td><button class="btn btn-s" onclick="editR('${esc(r.host)}','${esc(r.path_prefix)}','${esc(r.service)}',${r.sticky})">Edit</button> <button class="btn btn-s btn-red" onclick="delR('${esc(r.host)}','${esc(r.path_prefix)}')">✕</button></td>
+  </tr>`).join('')}
+
+async function refreshPool(){
+  const pool=await api('/pool');const b=document.getElementById('pt');
+  if(!pool||!pool.length){b.innerHTML='<tr><td colspan="7" style="color:var(--fg3);padding:20px">No containers</td></tr>';return}
+  b.innerHTML=pool.map(c=>{
+    const sc=c.status==='active'?'active':c.status==='ramping'?'ramping':c.status==='draining'?'draining':'pending';
+    const cc=c.cpu_pct>80?'hi':c.cpu_pct>50?'mi':'lo';
+    const mc=c.mem_pct>80?'hi':c.mem_pct>50?'mi':'lo';
+    return `<tr>
+      <td style="font-family:var(--mono);font-size:12px">${esc(c.id)}</td>
+      <td><span class="b b-svc">${esc(c.service||'default')}</span></td>
+      <td style="font-family:var(--mono);font-size:12px">${esc(c.host)}:${c.port}</td>
+      <td>${c.cpu_pct.toFixed(1)}%<div class="meter"><div class="mf ${cc}" style="width:${Math.min(c.cpu_pct,100)}%"></div></div></td>
+      <td>${c.mem_pct.toFixed(1)}%<div class="meter"><div class="mf ${mc}" style="width:${Math.min(c.mem_pct,100)}%"></div></div></td>
+      <td><span class="b b-${sc}">${c.status}</span></td>
+      <td>${c.status!=='draining'?`<button class="btn btn-s btn-red" onclick="drain('${esc(c.id)}')">Drain</button>`:'—'}</td>
+    </tr>`}).join('')}
+
+let editing=null;
+function openAdd(){editing=null;document.getElementById('mtitle').textContent='Add Route';document.getElementById('r-h').value='*';document.getElementById('r-p').value='/';document.getElementById('r-s').value='';document.getElementById('r-st').checked=false;document.getElementById('r-ck').value='_alb_sticky';document.getElementById('r-ttl').value='3600';document.getElementById('modal').classList.add('open')}
+function editR(h,p,s,st){editing={h,p};document.getElementById('mtitle').textContent='Edit Route';document.getElementById('r-h').value=h;document.getElementById('r-p').value=p;document.getElementById('r-s').value=s;document.getElementById('r-st').checked=st;document.getElementById('modal').classList.add('open')}
+function closeM(){document.getElementById('modal').classList.remove('open')}
+
+async function saveR(){
+  const route={host:document.getElementById('r-h').value||'*',path_prefix:document.getElementById('r-p').value||'/',service:document.getElementById('r-s').value,sticky:document.getElementById('r-st').checked,sticky_cookie:document.getElementById('r-ck').value||'_alb_sticky',sticky_ttl_sec:parseInt(document.getElementById('r-ttl').value)||3600};
+  if(!route.service){toast('Service name required');return}
+  const method=editing?'PUT':'POST';
+  const r=await fetch(B+'/admin/routes',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(route)});
+  const d=await r.json();
+  if(d&&d.ok){toast(editing?'Route updated':'Route added');closeM();refreshRoutes()}
+  else toast('Error: '+(d?.error||'unknown'))}
+
+async function delR(h,p){if(!confirm(`Remove route ${h} ${p}?`))return;const r=await fetch(B+'/admin/routes',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({host:h,path_prefix:p})});const d=await r.json();if(d&&d.ok){toast('Route removed');refreshRoutes()}else toast('Error')}
+
+async function drain(id){if(!confirm(`Drain ${id}?`))return;const d=await api('/admin/drain/'+id,{method:'POST'});if(d&&d.ok){toast('Draining: '+id);refreshPool()}else toast('Error')}
+async function doScale(dir){const d=await api('/admin/scale/'+dir,{method:'POST'});if(d&&d.ok)toast('Scale '+dir+' triggered');else toast('No scaler plugin loaded')}
+async function setTh(){const o=parseFloat(document.getElementById('th-out').value),i=parseFloat(document.getElementById('th-in').value);const r=await fetch(B+'/admin/config/threshold',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({scale_threshold:o,scale_in_threshold:i})});const d=await r.json();if(d&&d.ok)toast(`Thresholds: out=${d.scale_threshold} in=${d.scale_in_threshold}`);else toast('Error')}
+
+async function refreshAll(){await Promise.all([refreshHealth(),refreshMetrics(),refreshRoutes(),refreshPool()]);document.getElementById('rts').textContent=new Date().toLocaleTimeString()}
+refreshAll();setInterval(refreshAll,3000);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
+document.getElementById('modal').addEventListener('click',e=>{if(e.target===e.currentTarget)closeM()});
+</script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+# smart-alb local development / demo stack
+#
+# Usage:
+#   docker compose up --build
+#
+# Demonstrates multi-service routing:
+#   curl http://localhost:8080/           → routed to "default" service (web-1, web-2)
+#   curl http://localhost:8080/api/users  → routed to "api" service (api-1)
+#   curl http://localhost:9090/health     → ALB health
+#   curl http://localhost:9090/pool       → container pool with service names
+#   curl http://localhost:9090/prometheus → Prometheus metrics
+#   curl http://localhost:9090/admin/routes → route table
+#
+#   # Trigger CPU load for scale-out demo
+#   curl "http://localhost:8080/load?sec=30&threads=4"
+#
+#   # Force drain a container
+#   curl -X POST http://localhost:9090/admin/drain/web-1
+#
+#   # Live threshold update
+#   curl -X PUT http://localhost:9090/admin/config/threshold \
+#        -d '{"scale_threshold":0.60}'
+#
+#   # Reload config (same as SIGHUP)
+#   docker compose kill -s HUP smart-alb
+
+services:
+  # ── etcd ────────────────────────────────────────────────────────────
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.12
+    command:
+      - etcd
+      - --name=etcd0
+      - --advertise-client-urls=http://0.0.0.0:2379
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=smart-alb-demo
+    ports:
+      - "2379:2379"
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── smart-alb ───────────────────────────────────────────────────────
+  smart-alb:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"   # proxy
+      - "9090:9090"   # metrics + health + admin + prometheus
+    volumes:
+      - ./demo/alb-demo.json:/opt/smart-alb/config/alb.json:ro
+    depends_on:
+      etcd:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── "default" service — web frontends ───────────────────────────────
+  web-1:
+    build:
+      context: .
+      dockerfile: demo/Dockerfile.demo-app
+    environment:
+      - ALB_INGESTION_URL=http://smart-alb:9090/metrics
+      - CONTAINER_ID=web-1
+      - CONTAINER_HOST=web-1
+      - CONTAINER_PORT=8080
+      - SERVICE_NAME=default
+      - APP_PORT=8080
+      - PUSH_INTERVAL_SEC=2
+    depends_on:
+      - smart-alb
+    restart: unless-stopped
+
+  web-2:
+    build:
+      context: .
+      dockerfile: demo/Dockerfile.demo-app
+    environment:
+      - ALB_INGESTION_URL=http://smart-alb:9090/metrics
+      - CONTAINER_ID=web-2
+      - CONTAINER_HOST=web-2
+      - CONTAINER_PORT=8080
+      - SERVICE_NAME=default
+      - APP_PORT=8080
+      - PUSH_INTERVAL_SEC=2
+    depends_on:
+      - smart-alb
+    restart: unless-stopped
+
+  # ── "api" service — backend API ─────────────────────────────────────
+  api-1:
+    build:
+      context: .
+      dockerfile: demo/Dockerfile.demo-app
+    environment:
+      - ALB_INGESTION_URL=http://smart-alb:9090/metrics
+      - CONTAINER_ID=api-1
+      - CONTAINER_HOST=api-1
+      - CONTAINER_PORT=8080
+      - SERVICE_NAME=api
+      - APP_PORT=8080
+      - PUSH_INTERVAL_SEC=2
+    depends_on:
+      - smart-alb
+    restart: unless-stopped

@@ -1,0 +1,32 @@
+# Demo app: echo server (Python) + alb-agent sidecar
+# Used by docker-compose for local testing.
+
+FROM ubuntu:24.04 AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        cmake gcc g++ make git \
+        libcurl4-openssl-dev libssl-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build build --target alb-agent -j$(nproc)
+
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /src/build/alb-agent              /usr/local/bin/alb-agent
+COPY --from=builder /src/build/_deps/cjson-build/libcjson.so* /usr/lib/
+COPY                demo/echo_server.py                /app/echo_server.py
+COPY                demo/entrypoint.sh                 /app/entrypoint.sh
+
+RUN ldconfig && chmod +x /app/entrypoint.sh
+
+EXPOSE 8080
+
+ENTRYPOINT ["/app/entrypoint.sh"]

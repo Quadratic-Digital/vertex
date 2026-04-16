@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+#
+# albctl — Vertex management CLI
+#
+# Usage:
+#   albctl routes list
+#   albctl routes add --host '*' --path '/api' --service api
+#   albctl routes add --host '*' --path '/ws' --service ws --sticky
+#   albctl routes remove --host '*' --path '/api'
+#   albctl routes update --host '*' --path '/api' --service api-v2
+#   albctl pool
+#   albctl health
+#   albctl metrics
+#   albctl drain <container_id>
+#   albctl scale out
+#   albctl scale in
+#   albctl threshold --out 0.80 --in 0.25
+#   albctl reload
+#
+# Environment:
+#   ALB_URL  — admin base URL (default: http://localhost:9090)
+#
+
+set -euo pipefail
+
+ALB_URL="${ALB_URL:-http://localhost:9090}"
+ALB_TOKEN="${ALB_TOKEN:-}"
+
+# ── Colors ────────────────────────────────────────────────────────────
+if [ -t 1 ]; then
+    G='\033[0;32m'; R='\033[0;31m'; Y='\033[1;33m'; C='\033[0;36m'; N='\033[0m'
+else
+    G=''; R=''; Y=''; C=''; N=''
+fi
+
+die()  { echo -e "${R}Error: $*${N}" >&2; exit 1; }
+info() { echo -e "${G}$*${N}"; }
+
+# ── Auth header ───────────────────────────────────────────────────────
+AUTH_ARGS=()
+if [[ -n "$ALB_TOKEN" ]]; then
+    AUTH_ARGS=(-H "Authorization: Bearer $ALB_TOKEN")
+fi
+
+# ── Helpers ───────────────────────────────────────────────────────────
+api_get()    { curl -sf "${AUTH_ARGS[@]}" "$ALB_URL$1" || die "Request failed: GET $1"; }
+api_post()   { curl -sf -X POST   "${AUTH_ARGS[@]}" -H 'Content-Type: application/json' -d "${2:-}" "$ALB_URL$1" || die "Request failed: POST $1"; }
+api_put()    { curl -sf -X PUT    "${AUTH_ARGS[@]}" -H 'Content-Type: application/json' -d "${2:-}" "$ALB_URL$1" || die "Request failed: PUT $1"; }
+api_delete() { curl -sf -X DELETE "${AUTH_ARGS[@]}" -H 'Content-Type: application/json' -d "${2:-}" "$ALB_URL$1" || die "Request failed: DELETE $1"; }
+
+pretty() {
+    if command -v python3 &>/dev/null; then
+        python3 -m json.tool 2>/dev/null || cat
+    elif command -v jq &>/dev/null; then
+        jq . 2>/dev/null || cat
+    else
+        cat
+    fi
+}
+
+# ── Route commands ────────────────────────────────────────────────────
+cmd_routes_list() {
+    echo -e "${C}Routes:${N}"
+    api_get /admin/routes | pretty
+}
+
+cmd_routes_add() {
+    local host="*" path="/" service="" sticky=false cookie="_alb_sticky" ttl=3600 strip=false
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --host)     host="$2";    shift 2;;
+            --path)     path="$2";    shift 2;;
+            --service)  service="$2"; shift 2;;
+            --sticky)   sticky=true;  shift;;
+            --cookie)   cookie="$2";  shift 2;;
+            --ttl)      ttl="$2";     shift 2;;
+            --strip)    strip=true;   shift;;
+            *) die "Unknown option: $1";;
+        esac
+    done
+
+    [[ -z "$service" ]] && die "Missing --service"
+
+    local body
+    body=$(cat <<EOF
+{"host":"$host","path_prefix":"$path","service":"$service","sticky":$sticky,"sticky_cookie":"$cookie","sticky_ttl_sec":$ttl,"strip_prefix":$strip}
+EOF
+)
+
+    info "Adding route: $host $path → $service"
+    api_post /admin/routes "$body" | pretty
+}
+
+cmd_routes_remove() {
+    local host="*" path="/"
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --host) host="$2"; shift 2;;
+            --path) path="$2"; shift 2;;
+            *) die "Unknown option: $1";;
+        esac
+    done
+
+    info "Removing route: $host $path"
+    api_delete /admin/routes "{\"host\":\"$host\",\"path_prefix\":\"$path\"}" | pretty
+}
+
+cmd_routes_update() {
+    local host="*" path="/" service="" sticky=false cookie="_alb_sticky" ttl=3600 strip=false
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --host)     host="$2";    shift 2;;
+            --path)     path="$2";    shift 2;;
+            --service)  service="$2"; shift 2;;
+            --sticky)   sticky=true;  shift;;
+            --cookie)   cookie="$2";  shift 2;;
+            --ttl)      ttl="$2";     shift 2;;
+            --strip)    strip=true;   shift;;
+            *) die "Unknown option: $1";;
+        esac
+    done
+
+    [[ -z "$service" ]] && die "Missing --service"
+
+    local body
+    body=$(cat <<EOF
+{"host":"$host","path_prefix":"$path","service":"$service","sticky":$sticky,"sticky_cookie":"$cookie","sticky_ttl_sec":$ttl,"strip_prefix":$strip}
+EOF
+)
+
+    info "Updating route: $host $path → $service"
+    api_put /admin/routes "$body" | pretty
+}
+
+# ── Other commands ────────────────────────────────────────────────────
+cmd_pool() {
+    echo -e "${C}Container pool:${N}"
+    api_get /pool | pretty
+}
+
+cmd_health() {
+    api_get /health | pretty
+}
+
+cmd_metrics() {
+    api_get /prometheus
+}
+
+cmd_drain() {
+    local id="${1:-}"
+    [[ -z "$id" ]] && die "Usage: albctl drain <container_id>"
+    info "Draining container: $id"
+    api_post "/admin/drain/$id" "" | pretty
+}
+
+cmd_scale() {
+    local dir="${1:-}"
+    case "$dir" in
+        out) info "Forcing scale-out"; api_post /admin/scale/out "" | pretty;;
+        in)  info "Forcing scale-in";  api_post /admin/scale/in "" | pretty;;
+        *)   die "Usage: albctl scale [out|in]";;
+    esac
+}
+
+cmd_threshold() {
+    local out="" sin=""
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --out) out="$2"; shift 2;;
+            --in)  sin="$2"; shift 2;;
+            *) die "Unknown option: $1";;
+        esac
+    done
+
+    local body="{"
+    local sep=""
+    [[ -n "$out" ]] && { body+="${sep}\"scale_threshold\":$out"; sep=","; }
+    [[ -n "$sin" ]] && { body+="${sep}\"scale_in_threshold\":$sin"; }
+    body+="}"
+
+    info "Updating thresholds"
+    api_put /admin/config/threshold "$body" | pretty
+}
+
+cmd_reload() {
+    local pid
+    pid=$(docker inspect --format '{{.State.Pid}}' smart-alb 2>/dev/null || true)
+    if [[ -n "$pid" && "$pid" != "0" ]]; then
+        info "Sending SIGHUP to smart-alb (PID $pid)"
+        kill -HUP "$pid"
+    else
+        die "Cannot find smart-alb container. Send SIGHUP manually: kill -HUP <pid>"
+    fi
+}
+
+# ── Usage ─────────────────────────────────────────────────────────────
+usage() {
+    cat <<EOF
+${C}albctl${N} — Vertex load balancer management CLI
+${Y}See inside. Scale ahead.${N}
+
+${Y}Route management:${N}
+  albctl routes list                         List all routes
+  albctl routes add --service svc [opts]     Add a route
+  albctl routes remove --path /api           Remove a route
+  albctl routes update --path /api [opts]    Update a route
+
+  Route options:
+    --host HOST        Host header match (default: *)
+    --path PREFIX      Path prefix (default: /)
+    --service NAME     Target service (required for add/update)
+    --sticky           Enable session affinity
+    --cookie NAME      Sticky cookie name (default: _alb_sticky)
+    --ttl SECONDS      Sticky cookie TTL (default: 3600)
+    --strip            Strip path prefix before forwarding
+
+${Y}Operations:${N}
+  albctl pool                                Show container pool
+  albctl health                              Health check
+  albctl metrics                             Prometheus metrics
+  albctl drain <id>                          Drain a container
+  albctl scale out|in                        Force scale event
+  albctl threshold --out 0.8 --in 0.3        Update thresholds live
+  albctl reload                              Reload config (SIGHUP)
+
+${Y}Environment:${N}
+  ALB_URL     Admin base URL (default: http://localhost:9090)
+  ALB_TOKEN   Bearer token for admin auth (required if token is set in config)
+
+${Y}Examples:${N}
+  albctl routes add --host api.example.com --path / --service api
+  albctl routes add --path /ws --service websocket --sticky
+  albctl routes remove --host api.example.com --path /
+  albctl drain web-3
+  albctl threshold --out 0.60
+EOF
+}
+
+# ── Main dispatcher ───────────────────────────────────────────────────
+[[ $# -eq 0 ]] && { usage; exit 0; }
+
+case "$1" in
+    routes)
+        shift
+        case "${1:-list}" in
+            list)   shift 2>/dev/null || true; cmd_routes_list "$@";;
+            add)    shift; cmd_routes_add "$@";;
+            remove) shift; cmd_routes_remove "$@";;
+            update) shift; cmd_routes_update "$@";;
+            *)      die "Unknown routes subcommand: $1";;
+        esac
+        ;;
+    pool)       cmd_pool;;
+    health)     cmd_health;;
+    metrics)    cmd_metrics;;
+    drain)      shift; cmd_drain "$@";;
+    scale)      shift; cmd_scale "$@";;
+    threshold)  shift; cmd_threshold "$@";;
+    reload)     cmd_reload;;
+    help|--help|-h) usage;;
+    *) die "Unknown command: $1. Run 'albctl help' for usage.";;
+esac

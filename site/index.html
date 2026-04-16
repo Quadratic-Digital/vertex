@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vertex — See Inside. Scale Ahead.</title>
+<meta name="description" content="Vertex is a metrics-aware, self-scaling load balancer. Containers push their real CPU and memory usage. Vertex routes to the least-loaded backend and scales before thresholds are crossed.">
+<meta property="og:title" content="Vertex — See Inside. Scale Ahead.">
+<meta property="og:description" content="A metrics-aware, self-scaling load balancer written in C. 96 KB binary. Predictive auto-scaling. Multi-cloud.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⬡</text></svg>">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+--bg:#050a10;--bg2:#0a1018;--bg3:#0f1922;--bg4:#162030;
+--fg:#d4dce8;--fg2:#8a9ab0;--fg3:#4e6178;
+--cyan:#38bdf8;--cyan2:#0ea5e9;--cyan-g:rgba(56,189,248,.06);
+--green:#34d399;--red:#f87171;
+--border:#152030;
+--sans:'Instrument Sans',system-ui,sans-serif;
+--mono:'IBM Plex Mono',monospace;
+}
+
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.65;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+body::before{content:'';position:fixed;top:-300px;left:50%;transform:translateX(-50%);width:1200px;height:800px;background:radial-gradient(ellipse,rgba(56,189,248,.035) 0%,transparent 70%);pointer-events:none}
+
+.wrap{max-width:1100px;margin:0 auto;padding:0 24px}
+
+/* ══════════════════════════════════════════════════════
+   NAV — hamburger on mobile
+   ══════════════════════════════════════════════════════ */
+nav{position:fixed;top:0;left:0;right:0;z-index:50;background:rgba(5,10,16,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+nav .inner{max-width:1100px;margin:0 auto;padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:60px}
+nav .brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+nav .brand img{height:28px}
+nav .brand span{font-weight:700;font-size:18px;color:#fff;letter-spacing:-.3px}
+
+nav .links{display:flex;align-items:center;gap:28px}
+nav .links a{color:var(--fg2);text-decoration:none;font-size:14px;font-weight:500;transition:color .15s}
+nav .links a:hover{color:var(--cyan)}
+nav .gh{display:inline-flex;align-items:center;gap:6px;padding:7px 16px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.2);border-radius:6px;color:var(--cyan);font-size:13px;font-weight:600;text-decoration:none;transition:all .15s}
+nav .gh:hover{background:rgba(56,189,248,.14)}
+
+/* Hamburger button */
+.hamburger{display:none;background:none;border:none;cursor:pointer;padding:8px;color:var(--fg)}
+.hamburger svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+
+@media(max-width:768px){
+  .hamburger{display:block}
+  nav .links{
+    position:fixed;top:60px;left:0;right:0;bottom:0;
+    background:rgba(5,10,16,.96);backdrop-filter:blur(16px);
+    flex-direction:column;justify-content:flex-start;padding:32px 24px;gap:0;
+    transform:translateX(100%);transition:transform .25s ease;z-index:49
+  }
+  nav .links.open{transform:translateX(0)}
+  nav .links a{font-size:18px;padding:16px 0;border-bottom:1px solid var(--border);width:100%;display:block}
+  nav .gh{margin-top:16px;justify-content:center;width:100%;padding:14px}
+}
+
+/* ══════════════════════════════════════════════════════
+   HERO
+   ══════════════════════════════════════════════════════ */
+.hero{padding:140px 0 80px;text-align:center;position:relative}
+.hero-badge{display:inline-block;padding:5px 14px;border-radius:20px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:500;color:var(--fg2);letter-spacing:.5px;margin-bottom:24px}
+.hero-badge span{color:var(--cyan)}
+.hero h1{font-size:clamp(36px,7vw,80px);font-weight:700;letter-spacing:-1.5px;line-height:1.05;margin-bottom:18px;color:#fff}
+.hero h1 em{font-style:normal;background:linear-gradient(135deg,var(--cyan),#7dd3fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{font-size:clamp(16px,2.5vw,19px);color:var(--fg2);max-width:600px;margin:0 auto 32px;line-height:1.7;padding:0 8px}
+.hero-ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;padding:0 8px}
+
+.btn-primary{display:inline-flex;align-items:center;gap:8px;padding:12px 28px;background:var(--cyan2);color:#fff;font-size:15px;font-weight:600;border-radius:8px;text-decoration:none;transition:all .2s;border:none;cursor:pointer}
+.btn-primary:hover{background:#0284c7;transform:translateY(-1px)}
+.btn-secondary{display:inline-flex;align-items:center;gap:8px;padding:12px 28px;background:var(--bg3);border:1px solid var(--border);color:var(--fg);font-size:15px;font-weight:500;border-radius:8px;text-decoration:none;transition:all .2s}
+.btn-secondary:hover{border-color:var(--fg3);background:var(--bg4)}
+
+@media(max-width:480px){
+  .hero{padding:110px 0 60px}
+  .btn-primary,.btn-secondary{width:100%;justify-content:center;padding:14px 20px}
+  .hero-ctas{flex-direction:column;padding:0 16px}
+}
+
+/* ══════════════════════════════════════════════════════
+   TERMINAL
+   ══════════════════════════════════════════════════════ */
+.terminal{max-width:680px;margin:48px auto 0;background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;text-align:left}
+.term-bar{display:flex;align-items:center;gap:7px;padding:12px 16px;background:var(--bg3);border-bottom:1px solid var(--border)}
+.term-dot{width:10px;height:10px;border-radius:50%}
+.term-bar .r{background:#ff5f57}.term-bar .y{background:#febc2e}.term-bar .g{background:#28c840}
+.term-code{padding:18px;font-family:var(--mono);font-size:clamp(11px,1.8vw,14px);line-height:1.8;color:var(--fg2);overflow-x:auto;white-space:pre;-webkit-overflow-scrolling:touch}
+.term-code .prompt{color:var(--fg3)}
+.term-code .cmd{color:var(--cyan);word-break:break-all;white-space:pre-wrap}
+.term-code .comment{color:var(--fg3);font-style:italic}
+.term-code .out{color:var(--green)}
+
+@media(max-width:480px){
+  .terminal{margin:32px -8px 0;border-radius:0;border-left:none;border-right:none}
+}
+
+/* ══════════════════════════════════════════════════════
+   SECTIONS
+   ══════════════════════════════════════════════════════ */
+section{padding:80px 0}
+.section-label{font-size:12px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);margin-bottom:12px}
+.section-title{font-size:clamp(26px,4vw,44px);font-weight:700;letter-spacing:-1px;color:#fff;margin-bottom:16px;line-height:1.15}
+.section-desc{font-size:clamp(15px,2vw,17px);color:var(--fg2);max-width:560px;line-height:1.7}
+
+@media(max-width:480px){section{padding:56px 0}}
+
+/* ══════════════════════════════════════════════════════
+   PROBLEM SECTION
+   ══════════════════════════════════════════════════════ */
+.problem{border-top:1px solid var(--border)}
+.problem-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;margin-top:40px}
+.vs{display:flex;flex-direction:column;gap:20px}
+.vs-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:22px 24px}
+.vs-card.old{border-color:rgba(248,113,113,.15)}
+.vs-card.new{border-color:rgba(56,189,248,.2);background:linear-gradient(135deg,var(--bg2),rgba(56,189,248,.03))}
+.vs-card h3{font-size:15px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.vs-card.old h3{color:var(--red)}
+.vs-card.new h3{color:var(--cyan)}
+.vs-card p{font-size:14px;color:var(--fg2);line-height:1.6}
+
+@media(max-width:768px){
+  .problem-grid{grid-template-columns:1fr;gap:28px}
+}
+
+/* ══════════════════════════════════════════════════════
+   FEATURES GRID
+   ══════════════════════════════════════════════════════ */
+.features{border-top:1px solid var(--border)}
+.feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:40px}
+.feat{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:24px;transition:border-color .2s}
+.feat:hover{border-color:var(--fg3)}
+.feat-icon{width:40px;height:40px;border-radius:8px;background:var(--cyan-g);border:1px solid rgba(56,189,248,.12);display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:14px}
+.feat h3{font-size:15px;font-weight:600;color:#fff;margin-bottom:6px}
+.feat p{font-size:13px;color:var(--fg2);line-height:1.6}
+
+@media(max-width:900px){.feat-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:540px){.feat-grid{grid-template-columns:1fr;gap:12px}}
+
+/* ══════════════════════════════════════════════════════
+   NUMBERS
+   ══════════════════════════════════════════════════════ */
+.numbers{border-top:1px solid var(--border)}
+.num-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:40px}
+.num{text-align:center;padding:28px 12px}
+.num-val{font-size:clamp(32px,5vw,42px);font-weight:700;font-family:var(--mono);color:var(--cyan);letter-spacing:-2px}
+.num-label{font-size:13px;color:var(--fg2);margin-top:4px}
+
+@media(max-width:600px){.num-grid{grid-template-columns:repeat(2,1fr);gap:8px}.num{padding:20px 8px}}
+
+/* ══════════════════════════════════════════════════════
+   COMPARISON TABLE
+   ══════════════════════════════════════════════════════ */
+.compare{border-top:1px solid var(--border)}
+.table-wrap{margin-top:40px;overflow-x:auto;border:1px solid var(--border);border-radius:10px;-webkit-overflow-scrolling:touch;position:relative}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:580px}
+thead{background:var(--bg3)}
+th{text-align:left;padding:14px 16px;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--fg2);border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:12px 16px;border-bottom:1px solid rgba(21,32,48,.7);color:var(--fg2);white-space:nowrap}
+td:first-child{color:var(--fg);font-weight:500}
+tr:last-child td{border-bottom:none}
+.y{color:var(--cyan);font-weight:600}
+.n{color:var(--fg3)}
+
+.scroll-hint{display:none;text-align:center;font-size:12px;color:var(--fg3);margin-top:8px}
+@media(max-width:640px){
+  .scroll-hint{display:block}
+  .table-wrap{border-radius:8px}
+}
+
+/* ══════════════════════════════════════════════════════
+   CTA
+   ══════════════════════════════════════════════════════ */
+.cta{border-top:1px solid var(--border);text-align:center}
+.cta-box{background:linear-gradient(135deg,var(--bg2),rgba(56,189,248,.03));border:1px solid rgba(56,189,248,.12);border-radius:16px;padding:56px 36px;margin-top:40px}
+.cta-box h2{font-size:clamp(24px,4vw,32px);font-weight:700;color:#fff;letter-spacing:-.5px;margin-bottom:12px}
+.cta-box p{font-size:16px;color:var(--fg2);margin-bottom:28px}
+.cta-box .docker-cmd{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px 18px;display:inline-block;margin-bottom:24px;font-family:var(--mono);font-size:clamp(12px,1.8vw,15px);color:var(--fg2);max-width:100%;overflow-x:auto;text-align:left;white-space:nowrap}
+.cta-box .docker-cmd .prompt{color:var(--fg3)}
+.cta-box .docker-cmd .cmd{color:var(--cyan)}
+.cta-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+
+@media(max-width:480px){
+  .cta-box{padding:36px 20px;border-radius:12px}
+  .cta-btns .btn-primary,.cta-btns .btn-secondary{width:100%;justify-content:center}
+}
+
+/* ══════════════════════════════════════════════════════
+   FOOTER
+   ══════════════════════════════════════════════════════ */
+footer{border-top:1px solid var(--border);padding:36px 0;text-align:center}
+footer p{font-size:13px;color:var(--fg3)}
+footer a{color:var(--fg2);text-decoration:none}
+footer a:hover{color:var(--cyan)}
+footer .qd{font-weight:600;letter-spacing:.5px}
+
+/* ══════════════════════════════════════════════════════
+   ANIMATIONS
+   ══════════════════════════════════════════════════════ */
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.hero-badge,.hero h1,.hero p,.hero-ctas,.terminal{animation:fadeUp .6s ease both}
+.hero h1{animation-delay:.1s}
+.hero p{animation-delay:.2s}
+.hero-ctas{animation-delay:.3s}
+.terminal{animation-delay:.4s}
+
+.reveal{opacity:0;transform:translateY(16px);transition:all .45s ease}
+.reveal.visible{opacity:1;transform:none}
+
+/* Stagger children */
+.feat-grid .reveal:nth-child(2){transition-delay:.06s}
+.feat-grid .reveal:nth-child(3){transition-delay:.12s}
+.feat-grid .reveal:nth-child(4){transition-delay:.18s}
+.feat-grid .reveal:nth-child(5){transition-delay:.24s}
+.feat-grid .reveal:nth-child(6){transition-delay:.30s}
+.feat-grid .reveal:nth-child(7){transition-delay:.36s}
+.feat-grid .reveal:nth-child(8){transition-delay:.42s}
+.feat-grid .reveal:nth-child(9){transition-delay:.48s}
+.feat-grid .reveal:nth-child(10){transition-delay:.54s}
+.feat-grid .reveal:nth-child(11){transition-delay:.60s}
+.feat-grid .reveal:nth-child(12){transition-delay:.66s}
+</style>
+</head>
+<body>
+
+<!-- ── NAV ──────────────────────────────────────────── -->
+<nav>
+  <div class="inner">
+    <a class="brand" href="#">
+      <img src="ui/vertex-logo.png" alt="V">
+      <span>Vertex</span>
+    </a>
+    <button class="hamburger" onclick="document.querySelector('.links').classList.toggle('open')" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <div class="links">
+      <a href="#features" onclick="document.querySelector('.links').classList.remove('open')">Features</a>
+      <a href="#compare" onclick="document.querySelector('.links').classList.remove('open')">Compare</a>
+      <a href="#start" onclick="document.querySelector('.links').classList.remove('open')">Get Started</a>
+      <a class="gh" href="https://github.com/quadratic-digital/vertex">★ GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ── HERO ─────────────────────────────────────────── -->
+<section class="hero">
+  <div class="wrap">
+    <div class="hero-badge">Open Source · MIT License · <span>v0.3.0</span></div>
+    <h1>Stop guessing.<br><em>See inside.</em></h1>
+    <p>Vertex is a load balancer that knows the actual CPU and memory of every container — because they tell it. Route to the least-loaded backend. Scale before the threshold is crossed.</p>
+    <div class="hero-ctas">
+      <a class="btn-primary" href="#start">Get Started →</a>
+      <a class="btn-secondary" href="https://github.com/quadratic-digital/vertex">View on GitHub</a>
+    </div>
+    <div class="terminal">
+      <div class="term-bar"><div class="term-dot r"></div><div class="term-dot y"></div><div class="term-dot g"></div></div>
+      <div class="term-code"><span class="comment"># One container. Zero dependencies.</span>
+<span class="prompt">$</span> <span class="cmd">docker run -d -p 8080:8080 -p 9090:9090 quadraticdigital/vertex</span>
+
+<span class="comment"># Open the dashboard</span>
+<span class="prompt">$</span> <span class="cmd">open http://localhost:9090/ui</span>
+
+<span class="comment"># Manage routes</span>
+<span class="prompt">$</span> <span class="cmd">albctl routes add --path /api --service api-svc</span>
+<span class="out">✓ Route added: * /api → api-svc</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── PROBLEM ──────────────────────────────────────── -->
+<section class="problem" id="problem">
+  <div class="wrap">
+    <div class="problem-grid">
+      <div class="reveal">
+        <div class="section-label">The problem</div>
+        <div class="section-title">Every other load balancer is flying blind</div>
+        <div class="section-desc">HAProxy counts connections. Envoy measures latency. AWS ALB round-robins. None of them know if a backend is at 90% CPU — they find out when requests start failing.</div>
+      </div>
+      <div class="vs reveal">
+        <div class="vs-card old">
+          <h3>✕ Traditional</h3>
+          <p>Infer health from response times. React after problems hit. Scale via separate services with separate config. Charge per request.</p>
+        </div>
+        <div class="vs-card new">
+          <h3>✓ Vertex</h3>
+          <p>Knows actual CPU and memory in real time. Routes to the genuinely least-loaded backend. Predicts trends and scales before thresholds are crossed. One binary, zero cloud fees.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FEATURES ─────────────────────────────────────── -->
+<section class="features" id="features">
+  <div class="wrap">
+    <div class="section-label reveal">Capabilities</div>
+    <div class="section-title reveal">Everything you need. Nothing you don't.</div>
+    <div class="feat-grid">
+      <div class="feat reveal">
+        <div class="feat-icon">📡</div>
+        <h3>Push-based metrics</h3>
+        <p>22 KB sidecar reads /proc and pushes CPU + memory every 2 seconds. No scraping, no polling, no JMX.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">🧠</div>
+        <h3>Predictive scaling</h3>
+        <p>Linear regression over a sliding window. Fires scale-out 60 seconds before the threshold is crossed.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">🗺️</div>
+        <h3>Path-based routing</h3>
+        <p>Host + path prefix matching. Multiple services behind one ALB. Sticky sessions. WebSocket upgrade.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">⚡</div>
+        <h3>Circuit breaker</h3>
+        <p>Per-container state machine. Tripped backends bypassed instantly. Auto-recovery with half-open probing.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">🔁</div>
+        <h3>Automatic retries</h3>
+        <p>Retries 502/503/504 on a different upstream. Each attempt picks a new backend via the router.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">🔌</div>
+        <h3>Connection pooling</h3>
+        <p>Per-worker upstream keep-alive pools. LIFO ordering. Automatic idle reaping. Zero lock contention.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">🔒</div>
+        <h3>TLS termination</h3>
+        <p>OpenSSL TLS 1.2+ at the edge. Session caching. Optional mutual TLS with client certificates.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">📊</div>
+        <h3>Prometheus metrics</h3>
+        <p>Latency histograms, status counters, connection gauges, retry rates. Scrape-ready exposition format.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">☁️</div>
+        <h3>Multi-cloud scaling</h3>
+        <p>Pluggable adapters for AWS ECS, Azure ACI/AKS, GCP Cloud Run/GKE. Swap clouds without recompiling.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">🖥️</div>
+        <h3>Web dashboard</h3>
+        <p>Live routes, pool, metrics, drain controls, threshold tuning. No separate install — built into the binary.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">⌨️</div>
+        <h3>CLI + REST API</h3>
+        <p>Full route CRUD, drain, scale, live config. Bearer token auth. albctl ships in the container.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="feat-icon">♻️</div>
+        <h3>Graceful reload</h3>
+        <p>SIGHUP reloads config and routes. Zero dropped connections. No restart for config changes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── NUMBERS ──────────────────────────────────────── -->
+<section class="numbers" id="numbers">
+  <div class="wrap">
+    <div class="num-grid">
+      <div class="num reveal"><div class="num-val">96KB</div><div class="num-label">Binary size</div></div>
+      <div class="num reveal"><div class="num-val">7,897</div><div class="num-label">Lines of C</div></div>
+      <div class="num reveal"><div class="num-val">27</div><div class="num-label">Tests passing</div></div>
+      <div class="num reveal"><div class="num-val">5</div><div class="num-label">Cloud adapters</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── COMPARISON ───────────────────────────────────── -->
+<section class="compare" id="compare">
+  <div class="wrap">
+    <div class="section-label reveal">How it stacks up</div>
+    <div class="section-title reveal">Vertex vs. the field</div>
+    <div class="table-wrap reveal">
+      <table>
+        <thead><tr><th>Feature</th><th>Vertex</th><th>AWS ALB</th><th>HAProxy</th><th>Envoy</th></tr></thead>
+        <tbody>
+          <tr><td>Real-time backend CPU/mem</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="n">No</td></tr>
+          <tr><td>Predictive auto-scaling</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="n">No</td></tr>
+          <tr><td>Integrated auto-scaling</td><td class="y">Built-in</td><td class="n">Separate</td><td class="n">No</td><td class="n">No</td></tr>
+          <tr><td>Per-request cloud charges</td><td class="y">None</td><td class="n">Yes</td><td class="y">None</td><td class="y">None</td></tr>
+          <tr><td>Multi-cloud</td><td class="y">5 adapters</td><td class="n">AWS only</td><td class="n">N/A</td><td class="n">N/A</td></tr>
+          <tr><td>Binary size</td><td class="y">96 KB</td><td>Managed</td><td>2.8 MB</td><td>60+ MB</td></tr>
+          <tr><td>Circuit breaking</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="y">Yes</td></tr>
+          <tr><td>Web dashboard</td><td class="y">Built-in</td><td>Console</td><td>Stats</td><td>Admin</td></tr>
+          <tr><td>Single-container deploy</td><td class="y">Yes</td><td class="n">No</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll-hint">← Scroll to see all columns →</div>
+  </div>
+</section>
+
+<!-- ── CTA ──────────────────────────────────────────── -->
+<section class="cta" id="start">
+  <div class="wrap">
+    <div class="cta-box reveal">
+      <h2>Ready in 30 seconds</h2>
+      <p>One command. Embedded etcd. Dashboard at :9090.</p>
+      <div class="docker-cmd">
+        <span class="prompt">$</span> <span class="cmd">docker run -d -p 8080:8080 -p 9090:9090 quadraticdigital/vertex</span>
+      </div>
+      <br>
+      <div class="cta-btns">
+        <a class="btn-primary" href="https://github.com/quadratic-digital/vertex">View on GitHub →</a>
+        <a class="btn-secondary" href="https://hub.docker.com/r/quadraticdigital/vertex">Docker Hub</a>
+        <a class="btn-secondary" href="https://github.com/quadratic-digital/vertex#configuration">Docs</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ───────────────────────────────────────── -->
+<footer>
+  <div class="wrap">
+    <p style="margin-bottom:8px">
+      <a href="https://github.com/quadratic-digital/vertex">GitHub</a> ·
+      <a href="https://hub.docker.com/r/quadraticdigital/vertex">Docker Hub</a> ·
+      <a href="https://github.com/quadratic-digital/vertex/blob/main/LICENSE">MIT License</a>
+    </p>
+    <p><a class="qd" href="https://quadratic-digital.com">Quadratic Digital</a> · Exponential Value. Delivered.</p>
+  </div>
+</footer>
+
+<script>
+// Scroll-triggered reveal
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('visible');
+      observer.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// Close mobile nav when clicking outside
+document.addEventListener('click', (e) => {
+  const links = document.querySelector('.links');
+  const hamburger = document.querySelector('.hamburger');
+  if (links.classList.contains('open') &&
+      !links.contains(e.target) &&
+      !hamburger.contains(e.target)) {
+    links.classList.remove('open');
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+{
+  "listen_port":  8080,
+  "metrics_port": 9090,
+
+  "etcd": {
+    "endpoints": ["http://etcd:2379"],
+    "prefix": "/alb"
+  },
+
+  "routing": {
+    "cpu_weight":         0.6,
+    "mem_weight":         0.4,
+    "scale_threshold":    0.75,
+    "scale_in_threshold": 0.30,
+    "eval_intervals":     3,
+    "ramp_duration_sec":  10
+  },
+
+  "scaler": {
+    "plugin_path": "",
+    "service_id":  "demo",
+    "scale_out_cooldown_sec": 30,
+    "scale_in_cooldown_sec":  30,
+    "drain_window_sec":       5,
+    "min_containers":         1
+  },
+
+  "timing": {
+    "push_interval_sec":    2,
+    "lease_ttl_sec":        6,
+    "monitor_interval_sec": 3
+  },
+
+  "tls": {
+    "enabled": 0
+  },
+
+  "default_service": "default",
+
+  "routes": [
+    {
+      "host": "*",
+      "path_prefix": "/api",
+      "service": "api",
+      "sticky": false
+    },
+    {
+      "host": "*",
+      "path_prefix": "/ws",
+      "service": "api",
+      "sticky": true,
+      "sticky_cookie": "_alb_ws",
+      "sticky_ttl_sec": 3600
+    },
+    {
+      "host": "*",
+      "path_prefix": "/",
+      "service": "default",
+      "sticky": false
+    }
+  ]
+}

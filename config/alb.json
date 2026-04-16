@@ -1,0 +1,81 @@
+{
+  "listen_port":  8080,
+  "metrics_port": 9090,
+
+  "etcd": {
+    "endpoints": ["http://localhost:2379"],
+    "prefix": "/alb"
+  },
+
+  "routing": {
+    "cpu_weight":         0.6,
+    "mem_weight":         0.4,
+    "scale_threshold":    0.75,
+    "scale_in_threshold": 0.30,
+    "eval_intervals":     3,
+    "ramp_duration_sec":  90
+  },
+
+  "scaler": {
+    "plugin_path": "./libplugin-aws-ecs.so",
+    "service_id":  "my-service",
+    "scale_out_cooldown_sec": 120,
+    "scale_in_cooldown_sec":  120,
+    "drain_window_sec":        30,
+    "min_containers":           1,
+    "plugin_config": {
+      "region":  "us-east-1",
+      "cluster": "my-cluster"
+    }
+  },
+
+  "timing": {
+    "push_interval_sec":    2,
+    "lease_ttl_sec":        6,
+    "monitor_interval_sec": 5
+  },
+
+  "tls": {
+    "enabled":   0,
+    "cert_path": "/etc/vertex/cert.pem",
+    "key_path":  "/etc/vertex/key.pem",
+    "ca_path":   ""
+  },
+
+  "admin": {
+    "token": ""
+  },
+
+  "default_service": "default",
+
+  "routes": [
+    {
+      "host": "api.example.com",
+      "path_prefix": "/",
+      "service": "api"
+    },
+    {
+      "host": "*",
+      "path_prefix": "/api/v2",
+      "service": "api-v2"
+    },
+    {
+      "host": "*",
+      "path_prefix": "/api",
+      "service": "api-v1"
+    },
+    {
+      "host": "*",
+      "path_prefix": "/ws",
+      "service": "websocket",
+      "sticky": true,
+      "sticky_cookie": "_alb_ws",
+      "sticky_ttl_sec": 3600
+    },
+    {
+      "host": "*",
+      "path_prefix": "/",
+      "service": "default"
+    }
+  ]
+}
